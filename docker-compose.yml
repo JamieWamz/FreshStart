@@ -1,0 +1,86 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+    networks:
+      - freshstart-network
+    stdin_open: true
+    tty: true
+    depends_on:
+      - db
+      - cache
+    volumes:
+      - freshstart-media:/app/media
+    environment:
+      - DATABASE_URL=postgresql://freshstart:fs_secure_2026@db:5432/freshstart
+      - REDIS_URL=redis://cache:6379/0
+      - DEFAULT_CHANNEL_CURRENCY=ZMW
+      - ALLOWED_HOSTS=localhost,127.0.0.1,api
+      - EMAIL_URL=smtp://mailpit:1025
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: celery -A saleor --app=saleor.celeryconf:app worker --loglevel=info -B
+    restart: unless-stopped
+    networks:
+      - freshstart-network
+    depends_on:
+      - cache
+      - mailpit
+    volumes:
+      - freshstart-media:/app/media
+    environment:
+      - DATABASE_URL=postgresql://freshstart:fs_secure_2026@db:5432/freshstart
+      - REDIS_URL=redis://cache:6379/0
+      - EMAIL_URL=smtp://mailpit:1025
+
+  db:
+    image: library/postgres:15-alpine
+    ports:
+      - "5435:5432"
+    restart: unless-stopped
+    networks:
+      - freshstart-network
+    volumes:
+      - freshstart-db:/var/lib/postgresql/data
+    environment:
+      - POSTGRES_USER=freshstart
+      - POSTGRES_PASSWORD=fs_secure_2026
+      - POSTGRES_DB=freshstart
+
+  cache:
+    image: valkey/valkey:8.0-alpine
+    ports:
+      - "6379:6379"
+    restart: unless-stopped
+    networks:
+      - freshstart-network
+    volumes:
+      - freshstart-cache:/data
+
+  mailpit:
+    image: axllent/mailpit
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+    restart: unless-stopped
+    networks:
+      - freshstart-network
+
+volumes:
+  freshstart-db:
+    driver: local
+  freshstart-cache:
+    driver: local
+  freshstart-media:
+    driver: local
+
+networks:
+  freshstart-network:
+    driver: bridge
